@@ -38,14 +38,6 @@ FROM City C
 LEFT JOIN Person P ON C.cityID = P.cityID
 WHERE P.personID IS NULL;
 
--- 8. Calculate the average number of users per city excluding cities with no users.Explanation: I use a subquery to count users per city grouped by cityID from the Person table, which naturally excludes empty cities, and then calculate the AVG() of those counts.
-SELECT AVG(UserCount) AS AvgUsersExcludingEmptyCities
-FROM (
-    SELECT COUNT(personID) AS UserCount
-    FROM Person
-    GROUP BY cityID
-) AS CityUserCounts;
-
 -- 8. Calculate the average number of users per city including cities with no users.Explanation: I use a subquery with a LEFT JOIN from City to Person so empty cities return a count of 0, and then I apply the AVG() function to those counts.
 SELECT AVG(UserCount) AS AvgUsersIncludingEmptyCities
 FROM (

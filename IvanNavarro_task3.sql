@@ -21,7 +21,7 @@ LEFT JOIN Country c ON z.zoneID = c.zoneID
 GROUP BY z.zoneID, z.zoneName;
 
 -- 4. Write a query that returns the name of the operator offering the most expensive calls to Mexico.
--- Explanation: I join the operator, zone price, service, and country tables for calls to Mexico, and use >= ALL to get the highest price (including ties).
+-- Explanation: I join the operator, zone price, service, and country tables for calls to Mexico, and match the price with the MAX() rate from a subquery (including ties).
 SELECT DISTINCT o.operatorName
 FROM MobileNetworkOperator o
 JOIN ServicePriceInZone spz ON o.operatorID = spz.operatorID
@@ -29,8 +29,8 @@ JOIN Service s ON spz.serviceID = s.serviceID
 JOIN Country c ON spz.zoneID = c.zoneID
 WHERE c.countryName = 'Mexico'
   AND s.serviceName LIKE '%Call%'
-  AND spz.price >= ALL (
-      SELECT spz2.price
+  AND spz.price = (
+      SELECT MAX(spz2.price)
       FROM ServicePriceInZone spz2
       JOIN Service s2 ON spz2.serviceID = s2.serviceID
       JOIN Country c2 ON spz2.zoneID = c2.zoneID

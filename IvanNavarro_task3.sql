@@ -1,119 +1,132 @@
--- 1. Write a query that determines which additional services are provided by the mobile network operator TELE2.Explanation: I join the MobileNetworkOperator, OperatorAdditionalService, and AdditionalService tables, filtering by operatorName 'TELE2' to get the service names and their prices.
-SELECT A.additionalServiceName, OAS.price
-FROM MobileNetworkOperator M
-JOIN OperatorAdditionalService OAS ON M.operatorID = OAS.operatorID
-JOIN AdditionalService A ON OAS.additionalServiceID = A.additionalServiceID
-WHERE M.operatorName = 'TELE2';
+-- 1. Write a query that determines which additional services are provided by the mobile network operator TELE2. The query must return the additional service name and price.
+-- Explanation: I join MobileNetworkOperator, OperatorAdditionalService, and AdditionalService and filter by 'TELE2' to get its extra services and prices.
+SELECT a.additionalServiceName, oas.price
+FROM MobileNetworkOperator m
+JOIN OperatorAdditionalService oas ON m.operatorID = oas.operatorID
+JOIN AdditionalService a ON oas.additionalServiceID = a.additionalServiceID
+WHERE m.operatorName = 'TELE2';
 
--- 2. Write a query that returns the additional services offered by all mobile network operators.Explanation: I join the MobileNetworkOperator, OperatorAdditionalService, and AdditionalService tables without filtering, to return the operator name, service name, and price for all available combinations.
-SELECT M.operatorName, A.additionalServiceName, OAS.price
-FROM MobileNetworkOperator M
-JOIN OperatorAdditionalService OAS ON M.operatorID = OAS.operatorID
-JOIN AdditionalService A ON OAS.additionalServiceID = A.additionalServiceID;
+-- 2. Write a query that returns the additional services offered by all mobile network operators. The query must return the operator name, additional service name, and price.
+-- Explanation: I join the same three tables without any WHERE filter so every additional service from every operator is returned.
+SELECT m.operatorName, a.additionalServiceName, oas.price
+FROM MobileNetworkOperator m
+JOIN OperatorAdditionalService oas ON m.operatorID = oas.operatorID
+JOIN AdditionalService a ON oas.additionalServiceID = a.additionalServiceID;
 
--- 3. Write a query that returns the number of countries belonging to each zone.Explanation: I join the Zone and Country tables, group by zone ID and name, and count the number of country IDs in each zone using the COUNT() function.
-SELECT Z.zoneName, COUNT(C.countryID) AS NumberOfCountries
-FROM Zone Z
-JOIN Country C ON Z.zoneID = C.zoneID
-GROUP BY Z.zoneID, Z.zoneName;
+-- 3. Write a query that returns the number of countries belonging to each zone.
+-- Explanation: I use a LEFT JOIN between Zone and Country and group by zone so all zones appear with their country count, even if it is zero.
+SELECT z.zoneName, COUNT(c.countryCode) AS numberOfCountries
+FROM Zone z
+LEFT JOIN Country c ON z.zoneID = c.zoneID
+GROUP BY z.zoneID, z.zoneName;
 
--- 4. Write a query that returns the name of the operator offering the most expensive calls to Mexico.Explanation: I use a Common Table Expression (CTE) to find the call rates to Mexico for each operator, then select the operator whose rate matches the MAX() rate to account for potential ties.
-WITH OperatorCallPrices AS (
-    SELECT M.operatorName, R.pricePerMinute
-    FROM MobileNetworkOperator M
-    JOIN Plan P ON M.operatorID = P.operatorID
-    JOIN InternationalRate R ON P.planID = R.planID
-    JOIN Country C ON R.countryID = C.countryID
-    WHERE C.countryName = 'Mexico'
-)
-SELECT operatorName
-FROM OperatorCallPrices
-WHERE pricePerMinute = (SELECT MAX(pricePerMinute) FROM OperatorCallPrices);
+-- 4. Write a query that returns the name of the operator offering the most expensive calls to Mexico.
+-- Explanation: I join the operator, zone price, service, and country tables for calls to Mexico, and use >= ALL to get the highest price (including ties).
+SELECT DISTINCT o.operatorName
+FROM MobileNetworkOperator o
+JOIN ServicePriceInZone spz ON o.operatorID = spz.operatorID
+JOIN Service s ON spz.serviceID = s.serviceID
+JOIN Country c ON spz.zoneID = c.zoneID
+WHERE c.countryName = 'Mexico'
+  AND s.serviceName LIKE '%Call%'
+  AND spz.price >= ALL (
+      SELECT spz2.price
+      FROM ServicePriceInZone spz2
+      JOIN Service s2 ON spz2.serviceID = s2.serviceID
+      JOIN Country c2 ON spz2.zoneID = c2.zoneID
+      WHERE c2.countryName = 'Mexico'
+        AND s2.serviceName LIKE '%Call%'
+  );
 
--- 5. Write a query that finds the internet data plan that is not included in any mobile plan and has the lowest price per 1 MB.Explanation: I use a LEFT JOIN to find internet plans with no associated mobile plan (planID IS NULL), calculate the price per MB, order by this calculated value in ASC order, and limit the result to 1.
+-- 5. Write a query that finds the internet data plan that is not included in any mobile plan and has the lowest price per 1 MB. The query must return the operator name, internet data plan name, and price per 1 MB.
+-- Explanation: I use a LEFT JOIN to Plan with planID IS NULL to find standalone data plans, sort by price per MB ascending, and take the first one.
 SELECT 
-    M.operatorName, 
-    I.internetDataPlanName, 
-    (I.price / I.includedDataMB) AS pricePerMB
-FROM InternetDataPlan I
-JOIN MobileNetworkOperator M ON I.operatorID = M.operatorID
-LEFT JOIN Plan P ON I.internetDataPlanID = P.internetDataPlanID
-WHERE P.planID IS NULL
+    o.operatorName, 
+    d.internetDataPlanName, 
+    (d.price * 1.0 / d.dataAllowanceMB) AS pricePerMB
+FROM InternetDataPlan d
+JOIN MobileNetworkOperator o ON d.operatorID = o.operatorID
+LEFT JOIN Plan p ON d.internetDataPlanID = p.internetDataPlanID
+WHERE p.planID IS NULL
 ORDER BY pricePerMB ASC
 LIMIT 1;
 
--- 6. Write a query that returns the percentage distribution of subscribers among mobile network operators.Explanation: I use CTEs to calculate both the total number of subscribers and the count per operator, then I cross join them to calculate the percentage (subCount * 100.0 / totalCount).
-WITH OperatorSubscriberCount AS (
-    SELECT M.operatorName, COUNT(S.subscriberID) as subCount
-    FROM MobileNetworkOperator M
-    LEFT JOIN Plan P ON M.operatorID = P.operatorID
-    LEFT JOIN Subscriber S ON P.planID = S.planID
-    GROUP BY M.operatorID, M.operatorName
-),
-TotalSubscribers AS (
-    SELECT COUNT(subscriberID) as totalCount FROM Subscriber
-)
+-- 6. Write a query that returns the percentage distribution of subscribers among mobile network operators.
+-- Explanation: I count subscribers per operator using LEFT JOINs so operators with zero subscribers still show up, and divide by the total subscriber count times 100.
 SELECT 
-    O.operatorName, 
-    (O.subCount * 100.0 / T.totalCount) AS SubscriberPercentage
-FROM OperatorSubscriberCount O
-CROSS JOIN TotalSubscribers T;
+    o.operatorName, 
+    COUNT(s.subscriberID) * 100.0 / (SELECT COUNT(*) FROM Subscriber) AS subscriberPercentage
+FROM MobileNetworkOperator o
+LEFT JOIN Plan p ON o.operatorID = p.operatorID
+LEFT JOIN Subscriber s ON p.planID = s.planID
+GROUP BY o.operatorID, o.operatorName;
 
--- 7. Write a query that returns the three most popular mobile plans among subscribers.Explanation: I use the DENSE_RANK() window function to rank plans based on their subscriber count in descending order, then filter for ranks 1 to 3 in the main query, which automatically handles ties.
-WITH PlanCounts AS (
-    SELECT P.planName, COUNT(S.subscriberID) AS SubCount,
-           DENSE_RANK() OVER (ORDER BY COUNT(S.subscriberID) DESC) as rnk
-    FROM Plan P
-    JOIN Subscriber S ON P.planID = S.planID
-    GROUP BY P.planID, P.planName
-)
-SELECT planName, SubCount
-FROM PlanCounts
+-- 7. Write a query that returns the three most popular mobile plans among subscribers. If several plans have the same number of subscribers at the cut-off point, return all tied plans. The query must return the plan name and number of subscribers.
+-- Explanation: I rank the plans by subscriber count using RANK() and keep ranks 1 to 3 so any tied plans at the cut-off point are included.
+SELECT planName, numberOfSubscribers
+FROM (
+    SELECT 
+        p.planName, 
+        COUNT(s.subscriberID) AS numberOfSubscribers,
+        RANK() OVER (ORDER BY COUNT(s.subscriberID) DESC) AS rnk
+    FROM Plan p
+    LEFT JOIN Subscriber s ON p.planID = s.planID
+    GROUP BY p.planID, p.planName
+) AS rankedPlans
 WHERE rnk <= 3;
 
--- 8. Write a query that returns information about ten randomly selected subscribers.Explanation: I join all necessary tables (Subscriber, Person, City, Plan, MobileNetworkOperator), use CASE statements to check for extra data/services, and use ORDER BY RANDOM() with a LIMIT of 10 to get a random sample.
-SELECT 
-    P.firstName || ' ' || P.lastName AS fullName,
-    C.cityName,
-    S.phoneNumber,
-    S.contractStartDate,
-    S.contractEndDate,
-    M.operatorName,
-    PL.planName,
-    CASE WHEN S.additionalInternetDataPlanID IS NOT NULL THEN 'Yes' ELSE 'No' END AS hasExtraData,
-    CASE WHEN EXISTS (SELECT 1 FROM SubscriberAdditionalService SAS WHERE SAS.subscriberID = S.subscriberID) THEN 'Yes' ELSE 'No' END AS hasExtraServices
-FROM Subscriber S
-JOIN Person P ON S.personID = P.personID
-JOIN City C ON P.cityID = C.cityID
-JOIN Plan PL ON S.planID = PL.planID
-JOIN MobileNetworkOperator M ON PL.operatorID = M.operatorID
+-- 8. Write a query that returns information about ten randomly selected subscribers. The result must include: full name; city; phone number; contract start date; contract end date; operator name; plan name; an indicator showing whether an additional internet data plan has been ordered; an indicator showing whether any additional services have been ordered.
+-- Explanation: I join Subscriber with the person, city, plan, operator, and extra order tables, use CASE to check for NULLs, and return 10 random rows.
+SELECT DISTINCT
+    CONCAT(p.firstName, ' ', p.lastName) AS fullName,
+    c.cityName,
+    s.phoneNumber,
+    s.contractStartDate,
+    s.contractEndDate,
+    o.operatorName,
+    pl.planName,
+    CASE WHEN oid.subscriberID IS NOT NULL THEN 'Yes' ELSE 'No' END AS hasAdditionalDataPlan,
+    CASE WHEN oas.subscriberID IS NOT NULL THEN 'Yes' ELSE 'No' END AS hasAdditionalServices
+FROM Subscriber s
+JOIN Person p ON s.personID = p.personID
+JOIN City c ON p.cityID = c.cityID
+JOIN Plan pl ON s.planID = pl.planID
+JOIN MobileNetworkOperator o ON pl.operatorID = o.operatorID
+LEFT JOIN OrderedInternetDataPlan oid ON s.subscriberID = oid.subscriberID
+LEFT JOIN OrderedAdditionalService oas ON s.subscriberID = oas.subscriberID
 ORDER BY RANDOM()
 LIMIT 10;
 
--- 9. Write a query that returns the top five subscribers by the number of calls made within Lithuania during October 2013.Explanation: I join the CallRecord and Country tables, filter for Lithuania and October 2013 dates, use DENSE_RANK() to rank by call count, and select the top 5.
-WITH CallCounts AS (
-    SELECT S.subscriberID, COUNT(CA.callID) as CallCount,
-           DENSE_RANK() OVER (ORDER BY COUNT(CA.callID) DESC) as rnk
-    FROM Subscriber S
-    JOIN CallRecord CA ON S.subscriberID = CA.callerID
-    JOIN Country CO ON CA.destinationCountryID = CO.countryID
-    WHERE CO.countryName = 'Lithuania' 
-      AND CA.callDate BETWEEN '2013-10-01' AND '2013-10-31'
-    GROUP BY S.subscriberID
-)
-SELECT S.phoneNumber, C.CallCount
-FROM CallCounts C
-JOIN Subscriber S ON C.subscriberID = S.subscriberID
-WHERE C.rnk <= 5;
+-- 9. Write a query that returns the top five subscribers by the number of calls made within Lithuania during October 2025.
+-- Explanation: I filter P2PConnection for calls made inside Lithuania in October 2025, count them per subscriber, sort descending, and take the top 5.
+SELECT s.subscriberID, s.phoneNumber, COUNT(*) AS totalCalls
+FROM Subscriber s
+JOIN P2PConnection p2p ON s.subscriberID = p2p.subscriberID
+JOIN Service sv ON p2p.serviceID = sv.serviceID
+JOIN Country c ON p2p.recipientCountry = c.countryCode
+WHERE sv.serviceName LIKE '%Call%'
+  AND p2p.connectionInitializationPlace = 'LT'
+  AND c.countryName = 'Lithuania'
+  AND p2p.connectionStart BETWEEN '2025-10-01' AND '2025-10-31 23:59:59'
+GROUP BY s.subscriberID, s.phoneNumber
+ORDER BY totalCalls DESC
+LIMIT 5;
 
--- 10. Write a query that determines the most popular foreign country based on the number of calls made to that country.Explanation: I create a CTE to count calls per country excluding Lithuania, then select the country matching the MAX() call count to ensure all ties are included.
-WITH CountryCallCounts AS (
-    SELECT CO.countryName, COUNT(CA.callID) AS CallCount
-    FROM CallRecord CA
-    JOIN Country CO ON CA.destinationCountryID = CO.countryID
-    WHERE CO.countryName != 'Lithuania'
-    GROUP BY CO.countryID, CO.countryName
-)
-SELECT countryName
-FROM CountryCallCounts
-WHERE CallCount = (SELECT MAX(CallCount) FROM CountryCallCounts);
+-- 10. Write a query that determines the most popular foreign country based on the number of calls made to that country. If several countries are equally popular, return all of them.
+-- Explanation: I count calls per foreign country and use HAVING with >= ALL to return the country (or tied countries) with the highest number of calls.
+SELECT c.countryName, COUNT(*) AS totalCalls
+FROM P2PConnection p2p
+JOIN Service sv ON p2p.serviceID = sv.serviceID
+JOIN Country c ON p2p.recipientCountry = c.countryCode
+WHERE sv.serviceName LIKE '%Call%'
+  AND c.countryName <> 'Lithuania'
+GROUP BY c.countryCode, c.countryName
+HAVING COUNT(*) >= ALL (
+    SELECT COUNT(*)
+    FROM P2PConnection p2p2
+    JOIN Service sv2 ON p2p2.serviceID = sv2.serviceID
+    JOIN Country c2 ON p2p2.recipientCountry = c2.countryCode
+    WHERE sv2.serviceName LIKE '%Call%'
+      AND c2.countryName <> 'Lithuania'
+    GROUP BY c2.countryCode
+);

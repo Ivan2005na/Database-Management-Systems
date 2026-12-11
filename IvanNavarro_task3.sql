@@ -40,7 +40,7 @@ WHERE c.countryName = 'Mexico'
 
 -- 5. Write a query that finds the internet data plan that is not included in any mobile plan and has the lowest price per 1 MB. The query must return the operator name, internet data plan name, and price per 1 MB.
 -- Explanation: I use a LEFT JOIN to Plan with planID IS NULL to find standalone data plans, sort by price per MB ascending, and take the first one.
-SELECT 
+SELECT TOP 1
     o.operatorName, 
     d.internetDataPlanName, 
     (d.price * 1.0 / d.dataAllowanceMB) AS pricePerMB
@@ -48,8 +48,7 @@ FROM InternetDataPlan d
 JOIN MobileNetworkOperator o ON d.operatorID = o.operatorID
 LEFT JOIN Plan p ON d.internetDataPlanID = p.internetDataPlanID
 WHERE p.planID IS NULL
-ORDER BY pricePerMB ASC
-LIMIT 1;
+ORDER BY pricePerMB ASC;
 
 -- 6. Write a query that returns the percentage distribution of subscribers among mobile network operators.
 -- Explanation: I count subscribers per operator using LEFT JOINs so operators with zero subscribers still show up, and divide by the total subscriber count times 100.
@@ -77,7 +76,7 @@ WHERE rnk <= 3;
 
 -- 8. Write a query that returns information about ten randomly selected subscribers. The result must include: full name; city; phone number; contract start date; contract end date; operator name; plan name; an indicator showing whether an additional internet data plan has been ordered; an indicator showing whether any additional services have been ordered.
 -- Explanation: I join Subscriber with the person, city, plan, operator, and extra order tables, use CASE to check for NULLs, and return 10 random rows.
-SELECT DISTINCT
+SELECT TOP 10
     CONCAT(p.firstName, ' ', p.lastName) AS fullName,
     c.cityName,
     s.phoneNumber,
@@ -85,21 +84,22 @@ SELECT DISTINCT
     s.contractEndDate,
     o.operatorName,
     pl.planName,
-    CASE WHEN oid.subscriberID IS NOT NULL THEN 'Yes' ELSE 'No' END AS hasAdditionalDataPlan,
-    CASE WHEN oas.subscriberID IS NOT NULL THEN 'Yes' ELSE 'No' END AS hasAdditionalServices
+    CASE WHEN EXISTS (
+        SELECT 1 FROM OrderedInternetDataPlan oid WHERE oid.subscriberID = s.subscriberID
+    ) THEN 'Yes' ELSE 'No' END AS hasAdditionalDataPlan,
+    CASE WHEN EXISTS (
+        SELECT 1 FROM OrderedAdditionalService oas WHERE oas.subscriberID = s.subscriberID
+    ) THEN 'Yes' ELSE 'No' END AS hasAdditionalServices
 FROM Subscriber s
 JOIN Person p ON s.personID = p.personID
 JOIN City c ON p.cityID = c.cityID
 JOIN Plan pl ON s.planID = pl.planID
 JOIN MobileNetworkOperator o ON pl.operatorID = o.operatorID
-LEFT JOIN OrderedInternetDataPlan oid ON s.subscriberID = oid.subscriberID
-LEFT JOIN OrderedAdditionalService oas ON s.subscriberID = oas.subscriberID
-ORDER BY RANDOM()
-LIMIT 10;
+ORDER BY NEWID();
 
 -- 9. Write a query that returns the top five subscribers by the number of calls made within Lithuania during October 2025.
 -- Explanation: I filter P2PConnection for calls made inside Lithuania in October 2025, count them per subscriber, sort descending, and take the top 5.
-SELECT s.subscriberID, s.phoneNumber, COUNT(*) AS totalCalls
+SELECT TOP 5 s.subscriberID, s.phoneNumber, COUNT(*) AS totalCalls
 FROM Subscriber s
 JOIN P2PConnection p2p ON s.subscriberID = p2p.subscriberID
 JOIN Service sv ON p2p.serviceID = sv.serviceID
@@ -107,11 +107,9 @@ JOIN Country c ON p2p.recipientCountry = c.countryCode
 WHERE sv.serviceName LIKE '%Call%'
   AND p2p.connectionInitializationPlace = 'LT'
   AND c.countryName = 'Lithuania'
-  AND p2p.connectionStart BETWEEN '2025-10-01' AND '2025-10-31 23:59:59'
+  AND p2p.connectionStart BETWEEN '2025-10-01T00:00:00' AND '2025-10-31T23:59:59'
 GROUP BY s.subscriberID, s.phoneNumber
-ORDER BY totalCalls DESC
-LIMIT 5;
-
+ORDER BY totalCalls DESC;
 -- 10. Write a query that determines the most popular foreign country based on the number of calls made to that country. If several countries are equally popular, return all of them.
 -- Explanation: I count calls per foreign country and use HAVING with >= ALL to return the country (or tied countries) with the highest number of calls.
 SELECT c.countryName, COUNT(*) AS totalCalls

@@ -12,7 +12,7 @@ SELECT
     d.dataAllowanceMB,
     d.price AS internetDataPlanPrice,
     o.operatorName
-FROM Plan p
+FROM [Plan] p
 JOIN InternetDataPlan d ON p.internetDataPlanID = d.internetDataPlanID
 JOIN MobileNetworkOperator o ON p.operatorID = o.operatorID;
 
@@ -20,13 +20,12 @@ JOIN MobileNetworkOperator o ON p.operatorID = o.operatorID;
 -- Explanation: I connect MobileNetworkOperator and Plan with PlanBundle, Service, and Discount to find plans that include at least 100 free minutes for calls in Lithuania.
 SELECT o.operatorName, p.planName, p.price
 FROM MobileNetworkOperator o
-JOIN Plan p ON o.operatorID = p.operatorID
+JOIN [Plan] p ON o.operatorID = p.operatorID
 JOIN PlanBundle pb ON p.planID = pb.planID
 JOIN Service s ON pb.serviceID = s.serviceID
-JOIN Discount d ON pb.bundleID = d.bundleID
-WHERE s.serviceName LIKE '%Lithuania%'
-  AND d.quantity >= 100
-  AND (d.price = 0 OR pb.price = 0);
+LEFT JOIN Discount d ON pb.bundleID = d.bundleID
+WHERE s.serviceName LIKE 'Skambu%Lietuvos%'
+  AND (pb.price = 0 OR (d.quantity >= 100 AND d.price = 0));
 
 -- 4. Write a query that returns a summary showing the number of users in each city.
 -- Explanation: I use a LEFT JOIN between City and Person and group by city so every city shows up with its user count, even if it has zero users.
@@ -57,13 +56,13 @@ LEFT JOIN Person p ON c.cityID = p.cityID;
 -- Explanation: I count the plans per operator and use HAVING to match the highest plan count, which also returns all operators if there is a tie.
 SELECT o.operatorName
 FROM MobileNetworkOperator o
-JOIN Plan p ON o.operatorID = p.operatorID
+JOIN [Plan] p ON o.operatorID = p.operatorID
 GROUP BY o.operatorID, o.operatorName
 HAVING COUNT(p.planID) = (
     SELECT MAX(planCount)
     FROM (
         SELECT COUNT(planID) AS planCount
-        FROM Plan
+        FROM [Plan]
         GROUP BY operatorID
     ) AS counts
 );
@@ -73,14 +72,14 @@ HAVING COUNT(p.planID) = (
 SELECT p.firstName, p.lastName, pl.planName, s.contractStartDate
 FROM Person p
 JOIN Subscriber s ON p.personID = s.personID
-JOIN Plan pl ON s.planID = pl.planID
+JOIN [Plan] pl ON s.planID = pl.planID
 WHERE s.contractStartDate BETWEEN '2025-01-03' AND '2025-01-10';
 
 -- 9. Write a query that calculates the average price of the plans offered by each operator. The result must include: the operator name; the average plan price. Sort the results by the average price in descending order.
 -- Explanation: I join MobileNetworkOperator and Plan, group by operator to get the average price with AVG(), and sort the results from highest to lowest.
 SELECT o.operatorName, AVG(p.price) AS averagePlanPrice
 FROM MobileNetworkOperator o
-JOIN Plan p ON o.operatorID = p.operatorID
+JOIN [Plan] p ON o.operatorID = p.operatorID
 GROUP BY o.operatorID, o.operatorName
 ORDER BY averagePlanPrice DESC;
 

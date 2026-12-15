@@ -27,15 +27,15 @@ FROM MobileNetworkOperator o
 JOIN ServicePriceInZone spz ON o.operatorID = spz.operatorID
 JOIN Service s ON spz.serviceID = s.serviceID
 JOIN Country c ON spz.zoneID = c.zoneID
-WHERE c.countryName = 'Mexico'
-  AND s.serviceName LIKE '%Call%'
+WHERE c.countryName = 'Meksika'
+  AND s.serviceName LIKE 'Skambu%sienio%'
   AND spz.price = (
       SELECT MAX(spz2.price)
       FROM ServicePriceInZone spz2
       JOIN Service s2 ON spz2.serviceID = s2.serviceID
       JOIN Country c2 ON spz2.zoneID = c2.zoneID
-      WHERE c2.countryName = 'Mexico'
-        AND s2.serviceName LIKE '%Call%'
+      WHERE c2.countryName = 'Meksika'
+        AND s2.serviceName LIKE 'Skambu%sienio%'
   );
 
 -- 5. Write a query that finds the internet data plan that is not included in any mobile plan and has the lowest price per 1 MB. The query must return the operator name, internet data plan name, and price per 1 MB.
@@ -46,7 +46,7 @@ SELECT TOP 1
     (d.price * 1.0 / d.dataAllowanceMB) AS pricePerMB
 FROM InternetDataPlan d
 JOIN MobileNetworkOperator o ON d.operatorID = o.operatorID
-LEFT JOIN Plan p ON d.internetDataPlanID = p.internetDataPlanID
+LEFT JOIN [Plan] p ON d.internetDataPlanID = p.internetDataPlanID
 WHERE p.planID IS NULL
 ORDER BY pricePerMB ASC;
 
@@ -56,7 +56,7 @@ SELECT
     o.operatorName, 
     COUNT(s.subscriberID) * 100.0 / (SELECT COUNT(*) FROM Subscriber) AS subscriberPercentage
 FROM MobileNetworkOperator o
-LEFT JOIN Plan p ON o.operatorID = p.operatorID
+LEFT JOIN [Plan] p ON o.operatorID = p.operatorID
 LEFT JOIN Subscriber s ON p.planID = s.planID
 GROUP BY o.operatorID, o.operatorName;
 
@@ -68,7 +68,7 @@ FROM (
         p.planName, 
         COUNT(s.subscriberID) AS numberOfSubscribers,
         RANK() OVER (ORDER BY COUNT(s.subscriberID) DESC) AS rnk
-    FROM Plan p
+    FROM [Plan] p
     LEFT JOIN Subscriber s ON p.planID = s.planID
     GROUP BY p.planID, p.planName
 ) AS rankedPlans
@@ -93,7 +93,7 @@ SELECT TOP 10
 FROM Subscriber s
 JOIN Person p ON s.personID = p.personID
 JOIN City c ON p.cityID = c.cityID
-JOIN Plan pl ON s.planID = pl.planID
+JOIN [Plan] pl ON s.planID = pl.planID
 JOIN MobileNetworkOperator o ON pl.operatorID = o.operatorID
 ORDER BY NEWID();
 
@@ -103,11 +103,9 @@ SELECT TOP 5 s.subscriberID, s.phoneNumber, COUNT(*) AS totalCalls
 FROM Subscriber s
 JOIN P2PConnection p2p ON s.subscriberID = p2p.subscriberID
 JOIN Service sv ON p2p.serviceID = sv.serviceID
-JOIN Country c ON p2p.recipientCountry = c.countryCode
-WHERE sv.serviceName LIKE '%Call%'
-  AND p2p.connectionInitializationPlace = 'LT'
-  AND c.countryName = 'Lithuania'
-  AND p2p.connectionStart BETWEEN '2025-10-01T00:00:00' AND '2025-10-31T23:59:59'
+WHERE sv.serviceName LIKE 'Skambu%Lietuvos%'
+  AND p2p.connectionInitializationPlace IS NULL
+  AND p2p.connectionStart >= '2025-10-01' AND p2p.connectionStart < '2025-11-01'
 GROUP BY s.subscriberID, s.phoneNumber
 ORDER BY totalCalls DESC;
 -- 10. Write a query that determines the most popular foreign country based on the number of calls made to that country. If several countries are equally popular, return all of them.
@@ -116,15 +114,13 @@ SELECT c.countryName, COUNT(*) AS totalCalls
 FROM P2PConnection p2p
 JOIN Service sv ON p2p.serviceID = sv.serviceID
 JOIN Country c ON p2p.recipientCountry = c.countryCode
-WHERE sv.serviceName LIKE '%Call%'
-  AND c.countryName <> 'Lithuania'
+WHERE sv.serviceName LIKE 'Skambu%sienio%'
 GROUP BY c.countryCode, c.countryName
 HAVING COUNT(*) >= ALL (
     SELECT COUNT(*)
     FROM P2PConnection p2p2
     JOIN Service sv2 ON p2p2.serviceID = sv2.serviceID
     JOIN Country c2 ON p2p2.recipientCountry = c2.countryCode
-    WHERE sv2.serviceName LIKE '%Call%'
-      AND c2.countryName <> 'Lithuania'
+    WHERE sv2.serviceName LIKE 'Skambu%sienio%'
     GROUP BY c2.countryCode
 );

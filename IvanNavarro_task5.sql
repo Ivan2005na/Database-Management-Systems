@@ -1,4 +1,3 @@
-
 -- 1. Write a query to check whether the email addresses of all persons in the Person table are correctly formatted.
 -- Explanation: I check each email with LIKE: it needs some text, an @, some text, a dot, and some text, with no spaces. CASE returns 'Correct' or 'Incorrect' (NULL emails automatically go to 'Incorrect').
 SELECT personID, firstName, lastName, email,
